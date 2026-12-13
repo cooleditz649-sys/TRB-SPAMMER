@@ -1,0 +1,565 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextChatService = game:GetService("TextChatService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+
+local defaultPrefix = "-=-"
+local selectedPrefix = defaultPrefix
+local defaultRepeatCount = 55
+local prefixRepeatCounts = {
+	["-=-"] = 55
+}
+local delayMs = 50 -- 0.05s default
+local running = false
+local antiTagEnabled = true
+local introMessage = string.rep("#", 85) .. "TRB DIAMOND LOADED ⚡ TMKX LOBBY READY 😈"
+
+local lines = {
+	"TMKX MEH TRB? 😳",
+	"TMKX MEH HOSPITAL 🥴",
+	"TMKX MEH TRB AND KRX NEVER LOSES😼",
+	"TMKX MEH MEGA BOLT ⚡"
+}
+
+local prefixes = { "-=-" }
+
+local function getRepeatCount(pfx)
+	return prefixRepeatCounts[pfx] or defaultRepeatCount
+end
+
+local function escapePattern(text)
+	return tostring(text):gsub("([%%%^%$%(%)%.%[%]%*%+%-%?])", "%%%1")
+end
+
+local function caseInsensitivePattern(text)
+	local out = ""
+	for i = 1, #text do
+		local ch = text:sub(i, i)
+		if ch:match("%a") then
+			out = out .. "[" .. ch:lower() .. ch:upper() .. "]"
+		else
+			out = out .. escapePattern(ch)
+		end
+	end
+	return out
+end
+
+local function breakPlayerMentions(str)
+	local out = tostring(str)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		for _, candidate in ipairs({ plr.Name, plr.DisplayName }) do
+			if candidate and #candidate >= 2 then
+				local pat = caseInsensitivePattern(candidate)
+				local broken = candidate:sub(1, 1) .. "\226\128\139" .. candidate:sub(2)
+				out = out:gsub(pat, broken)
+			end
+		end
+	end
+	return out
+end
+
+local function applyAntiTag(str)
+	if not antiTagEnabled then
+		return tostring(str)
+	end
+	local cleaned = tostring(str)
+	cleaned = cleaned:gsub("@([%w_]+)", "%1")
+	cleaned = cleaned:gsub("@", "")
+	cleaned = breakPlayerMentions(cleaned)
+	return cleaned
+end
+
+local function fitChatLimit(msg, maxChars)
+	maxChars = maxChars or 195
+	if #msg <= maxChars then
+		return msg
+	end
+	return msg:sub(1, maxChars)
+end
+
+local function sendChatMessage(msg)
+	local finalMsg = fitChatLimit(applyAntiTag(msg), 195)
+	if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+		local channels = TextChatService:FindFirstChild("TextChannels")
+		local generalChannel = channels and (channels:FindFirstChild("RBXGeneral") or channels:FindFirstChild("General"))
+		if generalChannel then
+			pcall(function()
+				generalChannel:SendAsync(finalMsg)
+			end)
+			return
+		end
+	end
+
+	local sayRemote = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+		and ReplicatedStorage.DefaultChatSystemChatEvents:FindFirstChild("SayMessageRequest")
+	if sayRemote then
+		pcall(function()
+			sayRemote:FireServer(finalMsg, "All")
+		end)
+	else
+		print(finalMsg)
+	end
+end
+
+local existing = LocalPlayer:WaitForChild("PlayerGui"):FindFirstChild("TRBIsometricDiamondGui")
+if existing then
+	existing:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "TRBIsometricDiamondGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- ==================== RED DIAMOND INTRO SCREEN ====================
+local IntroDiamond = Instance.new("Frame")
+IntroDiamond.Name = "DiamondIntro"
+IntroDiamond.Size = UDim2.fromOffset(176, 176)
+IntroDiamond.Position = UDim2.new(0.5, -88, 0.5, -88)
+IntroDiamond.BackgroundColor3 = Color3.fromRGB(36, 14, 18)
+IntroDiamond.BackgroundTransparency = 1
+IntroDiamond.BorderSizePixel = 0
+IntroDiamond.Rotation = 45
+IntroDiamond.ZIndex = 30
+IntroDiamond.Parent = ScreenGui
+Instance.new("UICorner", IntroDiamond).CornerRadius = UDim.new(0, 18)
+
+local IntroStroke = Instance.new("UIStroke", IntroDiamond)
+IntroStroke.Color = Color3.fromRGB(239, 68, 68)
+IntroStroke.Thickness = 2.4
+IntroStroke.Transparency = 1
+
+local IntroContent = Instance.new("Frame")
+IntroContent.Size = UDim2.fromOffset(250, 120)
+IntroContent.Position = UDim2.new(0.5, -125, 0.5, -60)
+IntroContent.BackgroundTransparency = 1
+IntroContent.Rotation = -45
+IntroContent.ZIndex = 31
+IntroContent.Parent = IntroDiamond
+
+local IntroTitle = Instance.new("TextLabel")
+IntroTitle.Size = UDim2.new(1, 0, 0, 28)
+IntroTitle.Position = UDim2.new(0, 0, 0, 16)
+IntroTitle.BackgroundTransparency = 1
+IntroTitle.Text = "TRB DIAMOND"
+IntroTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+IntroTitle.TextTransparency = 1
+IntroTitle.Font = Enum.Font.GothamBlack
+IntroTitle.TextSize = 18
+IntroTitle.ZIndex = 32
+IntroTitle.Parent = IntroContent
+
+local IntroSub = Instance.new("TextLabel")
+IntroSub.Size = UDim2.new(1, 0, 0, 18)
+IntroSub.Position = UDim2.new(0, 0, 0, 46)
+IntroSub.BackgroundTransparency = 1
+IntroSub.Text = "RED DIAMOND • -=- x55"
+IntroSub.TextColor3 = Color3.fromRGB(252, 165, 165)
+IntroSub.TextTransparency = 1
+IntroSub.Font = Enum.Font.GothamBold
+IntroSub.TextSize = 10
+IntroSub.ZIndex = 32
+IntroSub.Parent = IntroContent
+
+local IntroTag = Instance.new("TextLabel")
+IntroTag.Size = UDim2.new(1, 0, 0, 16)
+IntroTag.Position = UDim2.new(0, 0, 0, 68)
+IntroTag.BackgroundTransparency = 1
+IntroTag.Text = "LOADED // READY"
+IntroTag.TextColor3 = Color3.fromRGB(248, 113, 113)
+IntroTag.TextTransparency = 1
+IntroTag.Font = Enum.Font.GothamBold
+IntroTag.TextSize = 10
+IntroTag.ZIndex = 32
+IntroTag.Parent = IntroContent
+
+-- ==================== OUTER RED ISOMETRIC DIAMOND CONTAINER ====================
+local DiamondOuter = Instance.new("Frame")
+DiamondOuter.Name = "DiamondOuter"
+DiamondOuter.Size = UDim2.fromOffset(330, 330)
+DiamondOuter.Position = UDim2.new(0.5, -165, 0.5, -165)
+DiamondOuter.BackgroundColor3 = Color3.fromRGB(42, 16, 20)
+DiamondOuter.BackgroundTransparency = 0.08
+DiamondOuter.BorderSizePixel = 0
+DiamondOuter.Rotation = 45
+DiamondOuter.Visible = false
+DiamondOuter.Active = true
+DiamondOuter.Draggable = true
+DiamondOuter.Parent = ScreenGui
+
+local DiamondOuterCorner = Instance.new("UICorner")
+DiamondOuterCorner.CornerRadius = UDim.new(0, 22)
+DiamondOuterCorner.Parent = DiamondOuter
+
+local DiamondOuterStroke = Instance.new("UIStroke")
+DiamondOuterStroke.Color = Color3.fromRGB(239, 68, 68)
+DiamondOuterStroke.Thickness = 2.4
+DiamondOuterStroke.Parent = DiamondOuter
+
+-- Side Crimson Energy Accents
+local TopLeftAccent = Instance.new("Frame")
+TopLeftAccent.Size = UDim2.fromOffset(10, 92)
+TopLeftAccent.Position = UDim2.new(0, -14, 0, 26)
+TopLeftAccent.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+TopLeftAccent.BorderSizePixel = 0
+TopLeftAccent.ZIndex = 2
+TopLeftAccent.Parent = DiamondOuter
+Instance.new("UICorner", TopLeftAccent).CornerRadius = UDim.new(1, 0)
+
+local BottomRightAccent = Instance.new("Frame")
+BottomRightAccent.Size = UDim2.fromOffset(10, 92)
+BottomRightAccent.Position = UDim2.new(1, 4, 1, -118)
+BottomRightAccent.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+BottomRightAccent.BorderSizePixel = 0
+BottomRightAccent.ZIndex = 2
+BottomRightAccent.Parent = DiamondOuter
+Instance.new("UICorner", BottomRightAccent).CornerRadius = UDim.new(1, 0)
+
+-- Inner Dark Red Glass Facet
+local DiamondInner = Instance.new("Frame")
+DiamondInner.Size = UDim2.new(1, -20, 1, -20)
+DiamondInner.Position = UDim2.fromOffset(10, 10)
+DiamondInner.BackgroundColor3 = Color3.fromRGB(24, 10, 14)
+DiamondInner.BackgroundTransparency = 0.1
+DiamondInner.BorderSizePixel = 0
+DiamondInner.ZIndex = 3
+DiamondInner.Parent = DiamondOuter
+Instance.new("UICorner", DiamondInner).CornerRadius = UDim.new(0, 18)
+
+local DiamondInnerStroke = Instance.new("UIStroke")
+DiamondInnerStroke.Color = Color3.fromRGB(185, 28, 28)
+DiamondInnerStroke.Thickness = 1.5
+DiamondInnerStroke.Parent = DiamondInner
+
+-- Unrotated Content Layer
+local ContentHolder = Instance.new("Frame")
+ContentHolder.Size = UDim2.fromOffset(470, 250)
+ContentHolder.Position = UDim2.new(0.5, -235, 0.5, -125)
+ContentHolder.BackgroundTransparency = 1
+ContentHolder.Rotation = -45
+ContentHolder.ZIndex = 6
+ContentHolder.Parent = DiamondOuter
+
+local OpenScale = Instance.new("UIScale")
+OpenScale.Scale = 0.86
+OpenScale.Parent = DiamondOuter
+
+-- Top-Center Red-Bordered Minimize (-) Diamond
+local MinCard = Instance.new("Frame")
+MinCard.Size = UDim2.fromOffset(34, 34)
+MinCard.Position = UDim2.new(0.5, -17, 0, -24)
+MinCard.BackgroundColor3 = Color3.fromRGB(48, 16, 22)
+MinCard.Rotation = 45
+MinCard.BorderSizePixel = 0
+MinCard.ZIndex = 8
+MinCard.Parent = ContentHolder
+Instance.new("UICorner", MinCard).CornerRadius = UDim.new(0, 6)
+local MinCardStroke = Instance.new("UIStroke", MinCard)
+MinCardStroke.Color = Color3.fromRGB(248, 113, 113)
+MinCardStroke.Thickness = 1.6
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.fromOffset(38, 38)
+MinBtn.Position = UDim2.new(0.5, -19, 0, -26)
+MinBtn.BackgroundTransparency = 1
+MinBtn.Text = "—"
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinBtn.Font = Enum.Font.GothamBlack
+MinBtn.TextSize = 14
+MinBtn.ZIndex = 12
+MinBtn.Parent = ContentHolder
+
+-- Header Banner: TRB DIAMOND // FRAME
+local HeaderPlate = Instance.new("Frame")
+HeaderPlate.Size = UDim2.fromOffset(252, 32)
+HeaderPlate.Position = UDim2.new(0.5, -126, 0, 18)
+HeaderPlate.BackgroundColor3 = Color3.fromRGB(45, 15, 20)
+HeaderPlate.BorderSizePixel = 0
+HeaderPlate.ZIndex = 7
+HeaderPlate.Parent = ContentHolder
+Instance.new("UICorner", HeaderPlate).CornerRadius = UDim.new(0, 7)
+local HeaderStroke = Instance.new("UIStroke", HeaderPlate)
+HeaderStroke.Color = Color3.fromRGB(239, 68, 68)
+HeaderStroke.Thickness = 1.3
+
+local HeaderText = Instance.new("TextLabel")
+HeaderText.Size = UDim2.new(1, 0, 1, 0)
+HeaderText.BackgroundTransparency = 1
+HeaderText.Text = "TRB DIAMOND // FRAME"
+HeaderText.TextColor3 = Color3.fromRGB(254, 226, 226)
+HeaderText.Font = Enum.Font.GothamBlack
+HeaderText.TextSize = 12
+HeaderText.ZIndex = 8
+HeaderText.Parent = HeaderPlate
+
+-- Prefix Pill (-=-)
+local PrefixButtons = {}
+local function updatePrefixVisuals(clearAll)
+	for _, item in ipairs(PrefixButtons) do
+		local active = (not clearAll) and (item.val == selectedPrefix)
+		item.btn.BackgroundColor3 = active and Color3.fromRGB(220, 38, 38) or Color3.fromRGB(36, 14, 18)
+		item.btn.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(252, 165, 165)
+		item.stroke.Color = active and Color3.fromRGB(254, 202, 202) or Color3.fromRGB(185, 28, 28)
+		item.btn.Text = active and ("✓ " .. item.val) or item.val
+	end
+end
+
+local function clearPrefixes()
+	selectedPrefix = ""
+	updatePrefixVisuals(true)
+end
+
+for i, pfx in ipairs(prefixes) do
+	local pBtn = Instance.new("TextButton")
+	pBtn.Size = UDim2.fromOffset(58, 26)
+	pBtn.Position = UDim2.new(0.5, 134, 0, 20)
+	pBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+	pBtn.Text = "✓ " .. pfx
+	pBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	pBtn.Font = Enum.Font.GothamBold
+	pBtn.TextSize = 10
+	pBtn.ZIndex = 12
+	pBtn.Parent = ContentHolder
+	Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 6)
+
+	local pStroke = Instance.new("UIStroke", pBtn)
+	pStroke.Color = Color3.fromRGB(254, 202, 202)
+	pStroke.Thickness = 1.2
+
+	table.insert(PrefixButtons, { btn = pBtn, stroke = pStroke, val = pfx })
+
+	pBtn.MouseButton1Click:Connect(function()
+		if selectedPrefix == pfx then
+			clearPrefixes()
+		else
+			selectedPrefix = pfx
+			updatePrefixVisuals(false)
+		end
+	end)
+end
+
+-- TEXT INPUT Label & Red Box
+local InputLabel = Instance.new("TextLabel")
+InputLabel.Size = UDim2.fromOffset(140, 14)
+InputLabel.Position = UDim2.new(0.5, -162, 0, 64)
+InputLabel.BackgroundTransparency = 1
+InputLabel.Text = "TEXT INPUT"
+InputLabel.TextColor3 = Color3.fromRGB(252, 165, 165)
+InputLabel.TextXAlignment = Enum.TextXAlignment.Left
+InputLabel.Font = Enum.Font.GothamBold
+InputLabel.TextSize = 10
+InputLabel.ZIndex = 7
+InputLabel.Parent = ContentHolder
+
+local InputBoxWrap = Instance.new("Frame")
+InputBoxWrap.Size = UDim2.fromOffset(220, 38)
+InputBoxWrap.Position = UDim2.new(0.5, -162, 0, 82)
+InputBoxWrap.BackgroundColor3 = Color3.fromRGB(38, 14, 18)
+InputBoxWrap.BorderSizePixel = 0
+InputBoxWrap.ZIndex = 7
+InputBoxWrap.Parent = ContentHolder
+Instance.new("UICorner", InputBoxWrap).CornerRadius = UDim.new(0, 6)
+local InputStroke = Instance.new("UIStroke", InputBoxWrap)
+InputStroke.Color = Color3.fromRGB(220, 38, 38)
+InputStroke.Thickness = 1.4
+
+local InputBox = Instance.new("TextBox")
+InputBox.Size = UDim2.new(1, -16, 1, 0)
+InputBox.Position = UDim2.new(0, 8, 0, 0)
+InputBox.BackgroundTransparency = 1
+InputBox.ClearTextOnFocus = false
+InputBox.Text = ""
+InputBox.PlaceholderText = "Target name..."
+InputBox.PlaceholderColor3 = Color3.fromRGB(248, 113, 113)
+InputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+InputBox.TextXAlignment = Enum.TextXAlignment.Left
+InputBox.Font = Enum.Font.GothamBold
+InputBox.TextSize = 12
+InputBox.ZIndex = 12
+InputBox.Parent = InputBoxWrap
+
+-- DELAY: Red Pill Readout (0.05s default)
+local DelayLabel = Instance.new("TextLabel")
+DelayLabel.Size = UDim2.fromOffset(92, 14)
+DelayLabel.Position = UDim2.new(0.5, 70, 0, 64)
+DelayLabel.BackgroundTransparency = 1
+DelayLabel.Text = "DELAY:"
+DelayLabel.TextColor3 = Color3.fromRGB(252, 165, 165)
+DelayLabel.TextXAlignment = Enum.TextXAlignment.Center
+DelayLabel.Font = Enum.Font.GothamBold
+DelayLabel.TextSize = 10
+DelayLabel.ZIndex = 7
+DelayLabel.Parent = ContentHolder
+
+local DelayPill = Instance.new("TextButton")
+DelayPill.Size = UDim2.fromOffset(92, 38)
+DelayPill.Position = UDim2.new(0.5, 70, 0, 82)
+DelayPill.BackgroundColor3 = Color3.fromRGB(38, 14, 18)
+DelayPill.Text = "0.05s"
+DelayPill.TextColor3 = Color3.fromRGB(255, 255, 255)
+DelayPill.Font = Enum.Font.GothamBlack
+DelayPill.TextSize = 13
+DelayPill.ZIndex = 12
+DelayPill.Parent = ContentHolder
+Instance.new("UICorner", DelayPill).CornerRadius = UDim.new(0, 12)
+local DelayPillStroke = Instance.new("UIStroke", DelayPill)
+DelayPillStroke.Color = Color3.fromRGB(239, 68, 68)
+DelayPillStroke.Thickness = 1.4
+
+local delayPresets = { 50, 75, 150, 300, 500 }
+local delayIdx = 1
+DelayPill.MouseButton1Click:Connect(function()
+	delayIdx = (delayIdx % #delayPresets) + 1
+	delayMs = delayPresets[delayIdx]
+	DelayPill.Text = string.format("%.2fs", delayMs / 1000)
+end)
+
+-- Bottom Left: START Button
+local StartBtn = Instance.new("TextButton")
+StartBtn.Size = UDim2.fromOffset(118, 42)
+StartBtn.Position = UDim2.new(0.5, -124, 0, 138)
+StartBtn.BackgroundColor3 = Color3.fromRGB(16, 185, 129)
+StartBtn.Text = "START"
+StartBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+StartBtn.Font = Enum.Font.GothamBlack
+StartBtn.TextSize = 14
+StartBtn.ZIndex = 12
+StartBtn.Parent = ContentHolder
+Instance.new("UICorner", StartBtn).CornerRadius = UDim.new(0, 10)
+local StartStroke = Instance.new("UIStroke", StartBtn)
+StartStroke.Color = Color3.fromRGB(110, 231, 183)
+StartStroke.Thickness = 1.6
+
+-- Bottom Right: Crimson STOP Button
+local StopBtn = Instance.new("TextButton")
+StopBtn.Size = UDim2.fromOffset(118, 42)
+StopBtn.Position = UDim2.new(0.5, 6, 0, 138)
+StopBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+StopBtn.Text = "STOP"
+StopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+StopBtn.Font = Enum.Font.GothamBlack
+StopBtn.TextSize = 14
+StopBtn.ZIndex = 12
+StopBtn.Parent = ContentHolder
+Instance.new("UICorner", StopBtn).CornerRadius = UDim.new(0, 10)
+local StopStroke = Instance.new("UIStroke", StopBtn)
+StopStroke.Color = Color3.fromRGB(254, 202, 202)
+StopStroke.Thickness = 1.6
+
+-- Minimized Floating Red Pill
+local MiniPill = Instance.new("Frame")
+MiniPill.Name = "DiamondMiniPill"
+MiniPill.Size = UDim2.fromOffset(195, 42)
+MiniPill.Position = UDim2.new(0.5, -97, 0, 18)
+MiniPill.BackgroundColor3 = Color3.fromRGB(38, 14, 18)
+MiniPill.BorderSizePixel = 0
+MiniPill.Visible = false
+MiniPill.Active = true
+MiniPill.Draggable = true
+MiniPill.Parent = ScreenGui
+Instance.new("UICorner", MiniPill).CornerRadius = UDim.new(0, 10)
+local MiniStroke = Instance.new("UIStroke", MiniPill)
+MiniStroke.Color = Color3.fromRGB(239, 68, 68)
+MiniStroke.Thickness = 1.6
+
+local MiniTitle = Instance.new("TextLabel")
+MiniTitle.Size = UDim2.new(1, -44, 1, 0)
+MiniTitle.Position = UDim2.new(0, 12, 0, 0)
+MiniTitle.BackgroundTransparency = 1
+MiniTitle.Text = "◆ TRB DIAMOND"
+MiniTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+MiniTitle.TextXAlignment = Enum.TextXAlignment.Left
+MiniTitle.Font = Enum.Font.GothamBlack
+MiniTitle.TextSize = 12
+MiniTitle.Parent = MiniPill
+
+local ExpandBtn = Instance.new("TextButton")
+ExpandBtn.Size = UDim2.fromOffset(26, 26)
+ExpandBtn.Position = UDim2.new(1, -34, 0.5, -13)
+ExpandBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+ExpandBtn.Text = "+"
+ExpandBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ExpandBtn.Font = Enum.Font.GothamBlack
+ExpandBtn.TextSize = 15
+ExpandBtn.ZIndex = 12
+ExpandBtn.Parent = MiniPill
+Instance.new("UICorner", ExpandBtn).CornerRadius = UDim.new(0, 6)
+
+MinBtn.MouseButton1Click:Connect(function()
+	DiamondOuter.Visible = false
+	MiniPill.Visible = true
+end)
+
+ExpandBtn.MouseButton1Click:Connect(function()
+	MiniPill.Visible = false
+	DiamondOuter.Visible = true
+end)
+
+StartBtn.MouseButton1Click:Connect(function()
+	if running then return end
+	running = true
+	StartBtn.Text = "ACTIVE"
+
+	task.spawn(function()
+		while running do
+			for _, lineText in ipairs(lines) do
+				if not running then break end
+				local currentTarget = InputBox.Text
+				local activePfx = selectedPrefix
+				local count = (activePfx ~= "") and getRepeatCount(activePfx) or 0
+				local pfxPart = (activePfx ~= "") and string.rep(activePfx, count) or ""
+				local msg = pfxPart .. tostring(currentTarget) .. " " .. tostring(lineText)
+				sendChatMessage(msg)
+				task.wait(math.max(delayMs, 50) / 1000)
+			end
+		end
+	end)
+end)
+
+StopBtn.MouseButton1Click:Connect(function()
+	running = false
+	clearPrefixes()
+	StartBtn.Text = "START"
+end)
+
+ScreenGui.AncestryChanged:Connect(function(_, parent)
+	if not parent then
+		running = false
+		clearPrefixes()
+	end
+end)
+
+-- ==================== INTRO + CHAT PAYLOAD + MAIN POP-IN ====================
+task.spawn(function()
+	local tIn = TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(IntroDiamond, tIn, { BackgroundTransparency = 0.06 }):Play()
+	TweenService:Create(IntroStroke, tIn, { Transparency = 0 }):Play()
+	TweenService:Create(IntroTitle, tIn, { TextTransparency = 0 }):Play()
+	TweenService:Create(IntroSub, tIn, { TextTransparency = 0 }):Play()
+	TweenService:Create(IntroTag, tIn, { TextTransparency = 0 }):Play()
+
+	task.wait(1.6)
+
+	if IntroDiamond and IntroDiamond.Parent then
+		local tOut = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		TweenService:Create(IntroDiamond, tOut, { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(IntroStroke, tOut, { Transparency = 1 }):Play()
+		TweenService:Create(IntroTitle, tOut, { TextTransparency = 1 }):Play()
+		TweenService:Create(IntroSub, tOut, { TextTransparency = 1 }):Play()
+		TweenService:Create(IntroTag, tOut, { TextTransparency = 1 }):Play()
+		task.wait(0.28)
+		IntroDiamond:Destroy()
+	end
+
+	if DiamondOuter and DiamondOuter.Parent then
+		DiamondOuter.Visible = true
+		TweenService:Create(OpenScale, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
+
+	task.wait(0.4)
+	if ScreenGui.Parent then
+		sendChatMessage(introMessage)
+	end
+end)
